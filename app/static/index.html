@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Classical Music Version Comparator</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1>Classical Music Version Comparator</h1>
+        <p class="subtitle">
+          Browse your Subsonic library from the local cache, pick two versions of the same work, and compare tempo, dynamics, brightness, and key modulations.
+        </p>
+      </div>
+    </header>
+
+    <!-- Subsonic Connection & Library Browser -->
+    <section id="browser-section">
+      <div class="card connect-card">
+        <div class="connect-top">
+          <div>
+            <h3>Subsonic Server</h3>
+            <p class="muted small" id="cache-status">Checking connection status...</p>
+          </div>
+          <div class="connect-actions">
+            <span id="status-badge" class="badge badge-muted">Not Connected</span>
+            <button id="sync-btn" type="button" class="btn btn-secondary btn-sm" disabled>Refresh Cache</button>
+          </div>
+        </div>
+
+        <form id="connect-form" class="connect-form">
+          <div class="connect-field">
+            <label class="field-label" for="subsonic-url">Server URL</label>
+            <input id="subsonic-url" type="url" placeholder="http://your-subsonic-server:4747/" required />
+          </div>
+          <div class="connect-field">
+            <label class="field-label" for="subsonic-user">Username</label>
+            <input id="subsonic-user" type="text" placeholder="Username" autocomplete="username" required />
+          </div>
+          <div class="connect-field">
+            <label class="field-label" for="subsonic-pass">Password</label>
+            <input id="subsonic-pass" type="password" placeholder="Password" autocomplete="current-password" required />
+          </div>
+          <div class="connect-submit">
+            <button id="connect-btn" type="submit" class="btn btn-primary btn-sm">Connect &amp; Sync</button>
+          </div>
+        </form>
+        <div id="connect-error" class="alert alert-error hidden"></div>
+      </div>
+
+      <!-- Recent Jobs Picker -->
+      <div id="recent-jobs-card" class="card recent-jobs-card hidden">
+        <div class="recent-jobs-row">
+          <div class="recent-jobs-label">
+            <h3>Recent Comparisons</h3>
+            <span class="muted small">Reopen a previous analysis without re-running it.</span>
+          </div>
+          <div class="recent-jobs-controls">
+            <select id="recent-jobs-select" aria-label="Select a recent comparison"></select>
+            <button id="open-job-btn" type="button" class="btn btn-primary btn-sm">Open</button>
+            <button id="delete-recent-btn" type="button" class="btn btn-danger btn-sm">Delete</button>
+            <button id="refresh-jobs-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selected Pair Bar -->
+      <div class="card selection-card">
+        <div class="selection-grid">
+          <div class="selection-slot" id="slot-a">
+            <div class="slot-header">
+              <span class="slot-tag tag-a">Recording A (Reference)</span>
+              <button type="button" id="clear-a-btn" class="link-btn hidden">Clear</button>
+            </div>
+            <div id="selected-a-info" class="slot-empty">Search below and choose a recording for A</div>
+            <input id="label-a" type="text" class="label-input hidden" placeholder="Custom label for A" />
+          </div>
+
+          <div class="selection-slot" id="slot-b">
+            <div class="slot-header">
+              <span class="slot-tag tag-b">Recording B (Comparison)</span>
+              <button type="button" id="clear-b-btn" class="link-btn hidden">Clear</button>
+            </div>
+            <div id="selected-b-info" class="slot-empty">Choose a matching version (or search) for B</div>
+            <input id="label-b" type="text" class="label-input hidden" placeholder="Custom label for B" />
+          </div>
+        </div>
+
+        <div id="compare-error" class="alert alert-error hidden"></div>
+
+        <div class="form-actions">
+          <button id="compare-btn" type="button" class="btn btn-primary" disabled>Compare Selected Versions</button>
+        </div>
+      </div>
+
+      <!-- Compact Track Preview Player -->
+      <div id="preview-bar" class="card preview-bar hidden">
+        <div class="preview-info">
+          <span class="badge">Preview</span>
+          <div class="preview-meta">
+            <div id="preview-title" class="preview-title">—</div>
+            <div id="preview-sub" class="preview-sub"></div>
+          </div>
+        </div>
+        <audio id="preview-audio" controls preload="none"></audio>
+        <button id="preview-close-btn" type="button" class="btn btn-secondary btn-sm">Stop</button>
+      </div>
+
+      <!-- Two-Column Search & Matching Versions -->
+      <div class="picker-grid">
+        <div class="card picker-card">
+          <div class="picker-header">
+            <h3>Search Cached Library</h3>
+            <span id="search-count" class="muted small"></span>
+          </div>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search by composer, work, movement, artist, album..."
+            autocomplete="off"
+          />
+          <div id="search-results" class="track-list">
+            <div class="empty-state">Connect and sync your Subsonic library to search cached tracks.</div>
+          </div>
+        </div>
+
+        <div class="card picker-card">
+          <div class="picker-header">
+            <h3>Matching Versions</h3>
+            <span id="matches-count" class="muted small"></span>
+          </div>
+          <p class="muted small" id="matches-subtitle">Select Recording A to automatically find other performances of the same track.</p>
+          <div id="matches-results" class="track-list">
+            <div class="empty-state">No track selected yet.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Progress Section -->
+    <section id="progress-section" class="card hidden">
+      <div class="progress-header">
+        <h2 id="progress-title">Analyzing recordings...</h2>
+        <span id="progress-pct" class="badge">0%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%;"></div>
+      </div>
+      <p id="progress-stage" class="muted">Queued for analysis</p>
+      <div id="job-error" class="alert alert-error hidden"></div>
+      <div class="form-actions">
+        <button id="back-from-progress-btn" type="button" class="btn btn-secondary btn-sm hidden">Back to Library</button>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <section id="results-section" class="hidden">
+      <div class="results-toolbar">
+        <div>
+          <h2 id="results-heading">Comparison Results</h2>
+          <p class="muted" id="results-subheading">Click any chart point, highlight, or key segment to seek both recordings in sync.</p>
+        </div>
+        <div class="toolbar-actions">
+          <button id="copy-llm-btn" type="button" class="btn btn-secondary">Copy LLM JSON</button>
+          <button id="export-llm-btn" type="button" class="btn btn-secondary">Export LLM JSON</button>
+          <button id="new-compare-btn" type="button" class="btn btn-secondary">New Comparison</button>
+          <button id="delete-job-btn" type="button" class="btn btn-danger">Delete Job</button>
+        </div>
+      </div>
+
+      <!-- Synced Dual Audio Player -->
+      <div class="card player-card">
+        <div class="player-controls">
+          <button id="play-pause-btn" type="button" class="btn btn-primary btn-sm">Play Active</button>
+          <div class="solo-group" role="group" aria-label="Audio channel selection">
+            <button type="button" class="solo-btn active" data-mode="a">Solo A</button>
+            <button type="button" class="solo-btn" data-mode="b">Solo B</button>
+            <button type="button" class="solo-btn" data-mode="both">Both</button>
+          </div>
+          <div class="time-readout">
+            <span><strong id="player-label-a">A</strong>: <span id="time-a">0:00</span></span>
+            <span class="divider">•</span>
+            <span><strong id="player-label-b">B</strong>: <span id="time-b">0:00</span></span>
+          </div>
+        </div>
+        <div class="audio-row">
+          <div class="audio-box">
+            <div class="audio-caption" id="audio-caption-a">Recording A</div>
+            <audio id="audio-a" controls preload="metadata"></audio>
+          </div>
+          <div class="audio-box">
+            <div class="audio-caption" id="audio-caption-b">Recording B</div>
+            <audio id="audio-b" controls preload="metadata"></audio>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary Stats -->
+      <div id="summary-grid" class="summary-grid"></div>
+
+      <!-- Divergence Highlights -->
+      <div class="card">
+        <div class="highlights-header">
+          <div>
+            <h3>Top Divergence Highlights</h3>
+            <p class="muted small">Jump directly, play <strong>A → B</strong> sequentially, or click <strong>Overlay L/R</strong> to hear A (left ear) and tempo-matched B (right ear) simultaneously.</p>
+          </div>
+          <label class="snippet-control small">
+            Snippet:
+            <select id="ab-snippet-sec">
+              <option value="5">5s each</option>
+              <option value="8" selected>8s each</option>
+              <option value="12">12s each</option>
+            </select>
+          </label>
+        </div>
+        <div id="highlights-list" class="highlights-grid"></div>
+        <div id="overlay-bar" class="overlay-bar hidden">
+          <span class="badge">Overlay L/R</span>
+          <span id="overlay-caption" class="small muted">A (left) vs tempo-matched B (right)</span>
+          <audio id="overlay-audio" controls></audio>
+          <button id="overlay-close-btn" type="button" class="btn btn-secondary btn-sm">Close</button>
+        </div>
+      </div>
+
+      <!-- Formal Structure & Section Comparison -->
+      <div id="sections-card" class="card hidden">
+        <h3>Formal Structure &amp; Section Comparison</h3>
+        <p class="muted small">Detected sections (agglomerative chroma clustering) with per-section tempo, dynamics, brightness, and cadence broadening (ritardando). Click any row to jump.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Section</th>
+                <th>Time (A)</th>
+                <th>Avg Tempo</th>
+                <th>Loudness Δ</th>
+                <th>Bright Δ</th>
+                <th>Ritardando Δ</th>
+                <th>Keys (A / B)</th>
+              </tr>
+            </thead>
+            <tbody id="sections-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3>Aligned Tempo Ratio (%)</h3>
+            <p class="muted small">Speed of B relative to A. Above 100% = B is faster; below 100% = B is slower.</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="tempo-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3>Cumulative Time Drift (s)</h3>
+            <p class="muted small">Elapsed offset (B − A) over the piece. Rising = B falling behind; falling = B pulling ahead.</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="drift-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3>Rubato / Tempo Volatility (%)</h3>
+            <p class="muted small">Rolling 15-second standard deviation of tempo ratio. Higher = freer, more elastic phrasing differences.</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="rubato-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3>Relative Loudness Delta (dB)</h3>
+            <p class="muted small">RMS energy normalized per track to remove mastering bias (B − A).</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="loudness-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3>Spectral Brightness Delta (Hz)</h3>
+            <p class="muted small">Spectral centroid difference (B − A). Positive = brighter orchestral balance.</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="brightness-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-header">
+          <div>
+            <h3>Articulation &amp; HPSS Percussive Delta</h3>
+            <p class="muted small">Positive = B has sharper attacks / more percussive energy relative to sustained resonance.</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="hpss-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="charts-two-col">
+        <div class="card chart-card">
+          <div class="chart-header">
+            <div>
+              <h3>Frequency Band Balance (%)</h3>
+              <p class="muted small">Energy share across Sub-Bass, Core Body, Presence, and Brilliance.</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="bands-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="chart-header">
+            <div>
+              <h3>Dynamic Distribution Histogram (%)</h3>
+              <p class="muted small">Share of time spent at each normalized loudness level.</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="histogram-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Key Timeline -->
+      <div class="card">
+        <h3>Sliding-Window Key Timeline</h3>
+        <p class="muted small">Krumhansl-Schmuckler key estimation over aligned 25s windows. Click any row to jump.</p>
+        <div class="table-wrap">
+          <table id="key-table">
+            <thead>
+              <tr>
+                <th>Time (A)</th>
+                <th id="key-col-a">Key (A)</th>
+                <th id="key-col-b">Key (B)</th>
+                <th>Match</th>
+              </tr>
+            </thead>
+            <tbody id="key-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Repeat / Plateau Flags -->
+      <div id="repeats-card" class="card hidden">
+        <h3>Detected Repeats / Alignment Jumps</h3>
+        <p class="muted small">Segments where the warping slope collapsed near 0 or spiked above 3.0 (e.g., skipped repeats).</p>
+        <div id="repeats-list" class="repeats-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

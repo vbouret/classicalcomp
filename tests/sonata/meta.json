@@ -1,0 +1,14 @@
+{
+  "job_id": "fa4dec8e1cbf",
+  "label_a": "Beethoven (Kempff) \u2013 Piano Sonata No.15 =Pastorale= (1965)",
+  "label_b": "Glenn Gould \u2013 Sonata No.15 in D major, Op.29 \"Pastorale\" Allegro (1990)",
+  "path_a": "file_a.mp3",
+  "path_b": "file_b.m4a",
+  "track_id_a": "tr-1650",
+  "track_id_b": "tr-3418",
+  "status": "processing",
+  "stage": "Extracting chroma CQT features",
+  "progress": 36,
+  "error": null,
+  "created_at": 1797999915.7311552
+}
